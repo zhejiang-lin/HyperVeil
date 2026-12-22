@@ -1,0 +1,11 @@
+.DS_Store
+._*
+.tools/
+out/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
+local.properties
+.idea/

@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.zhejianglin.hyperveil" android:versionCode="1" android:versionName="0.1.0">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
+    <queries>
+        <package android:name="com.miui.home"/>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+    </queries>
+    <permission android:name="io.github.zhejianglin.hyperveil.CONTROL" android:protectionLevel="signature"/>
+    <uses-permission android:name="io.github.zhejianglin.hyperveil.CONTROL"/>
+    <application android:label="HyperVeil" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="xposedmodule" android:value="true"/>
+        <meta-data android:name="xposedminversion" android:value="93"/>
+        <meta-data android:name="xposeddescription" android:value="在小米系统桌面隐藏和恢复应用图标"/>
+        <meta-data android:name="xposedscope" android:resource="@array/scope"/>
+        <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
