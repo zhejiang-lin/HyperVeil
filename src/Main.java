@@ -9,6 +9,8 @@ import android.os.*;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.util.*;
 
 public final class Main extends Activity {
@@ -121,6 +123,90 @@ public final class Main extends Activity {
     private LinearLayout.LayoutParams fill() {
         return new LinearLayout.LayoutParams(0, -2, 1);
     }
+    private LinearLayout appPage;
+    private About aboutPage;
+    private TextView appsTab, aboutTab;
+    private final OnBackInvokedCallback backToApps = () -> showAbout(false);
+
+    private TextView navItem(String title, String iconName, boolean about) {
+        TextView item = label(title, 12, MUTED);
+        item.setGravity(Gravity.CENTER);
+        item.setMinHeight(dp(54));
+        item.setPadding(0,dp(5),0,dp(5));
+        item.setCompoundDrawablePadding(dp(2));
+        int icon = getResources().getIdentifier(iconName, "drawable", getPackageName());
+        item.setCompoundDrawablesWithIntrinsicBounds(0,icon,0,0);
+        item.setFocusable(true);
+        item.setOnClickListener(v -> showAbout(about));
+        return item;
+    }
+
+    private void markTab(TextView item, boolean active) {
+        item.setSelected(active);
+        item.setTextColor(active ? GREEN : MUTED);
+        item.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        item.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(active ? GREEN : MUTED));
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(18));
+        background.setColor(active ? 0xffddf3eb : 0x00000000);
+        item.setBackground(background);
+    }
+
+    private void showAbout(boolean about) {
+        if (about == (aboutPage.getVisibility() == View.VISIBLE)) return;
+        if (about) {
+            search.clearFocus();
+            getWindow().getInsetsController().hide(WindowInsets.Type.ime());
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, backToApps);
+        } else {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backToApps);
+        }
+        appPage.setVisibility(about ? View.INVISIBLE : View.VISIBLE);
+        aboutPage.setVisibility(about ? View.VISIBLE : View.INVISIBLE);
+        markTab(appsTab, !about);
+        markTab(aboutTab, about);
+    }
+
+    private void attachPages(LinearLayout apps, boolean startAbout) {
+        appPage = apps;
+        aboutPage = new About(this);
+        aboutPage.setVisibility(View.INVISIBLE);
+        FrameLayout pages = new FrameLayout(this);
+        pages.addView(appPage);
+        pages.addView(aboutPage);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(0xfff6faf9);
+        shell.addView(pages, new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout bar = line();
+        bar.setBackgroundColor(0xffffffff);
+        bar.setElevation(dp(4));
+        appsTab = navItem("应用", "nav_apps", false);
+        aboutTab = navItem("关于", "nav_info", true);
+        bar.addView(appsTab,fill());
+        bar.addView(aboutTab,fill());
+        shell.addView(bar,-1,-2);
+        shell.setOnApplyWindowInsetsListener((v,w) -> {
+            android.graphics.Insets i = w.getInsets(WindowInsets.Type.systemBars() |
+                    WindowInsets.Type.displayCutout());
+            boolean typing = w.isVisible(WindowInsets.Type.ime());
+            v.setPadding(i.left, i.top, i.right, typing ? w.getInsets(WindowInsets.Type.ime()).bottom : 0);
+            bar.setVisibility(typing ? View.GONE : View.VISIBLE);
+            bar.setPadding(dp(18),dp(6),dp(18),i.bottom+dp(6));
+            return w;
+        });
+        markTab(appsTab, true);
+        markTab(aboutTab, false);
+        setContentView(shell);
+        if (startAbout) showAbout(true);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("about", aboutTab.isSelected());
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout root = line();
@@ -131,12 +217,7 @@ public final class Main extends Activity {
         getWindow().getInsetsController().setSystemBarsAppearance(
                 WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
                 WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-        root.setOnApplyWindowInsetsListener((v,w) -> {
-            android.graphics.Insets i = w.getInsets(WindowInsets.Type.systemBars() |
-                    WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-            v.setPadding(i.left+dp(16), i.top+dp(12), i.right+dp(16), i.bottom);
-            return w;
-        });
+        root.setPadding(dp(16),dp(12),dp(16),0);
         LinearLayout header = line();
         TextView title = label("HyperVeil", 29, INK);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -204,7 +285,7 @@ public final class Main extends Activity {
         empty.setGravity(Gravity.CENTER);
         root.addView(empty, new LinearLayout.LayoutParams(-1,0,1));
         list.setEmptyView(empty);
-        setContentView(root);
+        attachPages(root, state != null && state.getBoolean("about"));
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
             public void onTextChanged(CharSequence s,int a,int b,int c) {}
@@ -351,7 +432,7 @@ public final class Main extends Activity {
         if (busy || (pkg != null && !connected)) return;
         busy = true;
         int id = ++sequence;
-        status.setText(pkg == null ? "v0.1.6 · 正在读取系统名单…" : "正在更新并核对系统名单…");
+        status.setText(pkg == null ? "v0.1.7 · 正在读取系统名单…" : "正在更新并核对系统名单…");
         render();
         Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.CENTER)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY);

@@ -2,6 +2,12 @@
 
 在小米系统桌面隐藏、打开和恢复应用图标。隐藏功能已在 Redmi Turbo 4 Pro（HyperOS 4、Android 17、LSPosed 2.2.3）上用专用测试应用验证隐藏、隐藏期间打开和恢复。
 
+## 关于与更新
+
+在底部导航栏点「关于」，可前往[作者主页](https://github.com/zhejiang-lin)关注作者、查看[项目仓库](https://github.com/zhejiang-lin/HyperVeil)和[历史版本](https://github.com/zhejiang-lin/HyperVeil/releases)。长按链接可复制地址。
+
+点「检查更新」时应用通过 HTTPS 查询 GitHub 最新正式版，比对版本号并在本地保留上次成功获取的发布标题、时间和更新日志。打开「关于」可查看上次结果，点「重新检查」获取最新信息，点「打开 Release 页面」前往对应版本。不会后台检查、自动安装或上传应用列表、隐藏名单和模块配置。无法访问 GitHub 时可以稍后重试或手动查看发布页。
+
 ## 应用分类
 
 点击「全部」「普通应用」「LSP 模块」「系统应用」切换列表。数字会随搜索和「只看已隐藏」更新。模块按 APK 入口、模块声明或模块设置入口识别，不代表模块已启用。预装应用更新后仍属于系统应用，兼具模块身份时优先列入 LSP 模块。
@@ -35,7 +41,7 @@ KernelSU 授予整个应用 Root 权限。关闭读取后如不再使用，可�
 
 小米私有接口随系统版本可能变化。接口与刷新通知的用法参考 [米客 Launcher.setupLauncher](https://github.com/MonwF/customiuizer/blob/421c16a0a6f2df759fb8078cfcb1dee456cbbe46/app/src/main/java/name/monwf/customiuizer/mods/Launcher.java#L1448-L1493)。
 
-在 LSPosed 模块日志里搜索 `HyperVeil 0.1.6`。00 表示模块入口，01 表示手机管家就绪，02 表示接收器注册，03 表示收到请求，04 表示已返回名单或核对变更。请勿清除系统桌面数据。
+在 LSPosed 模块日志里搜索 `HyperVeil 0.1.7`。00 表示模块入口，01 表示手机管家就绪，02 表示接收器注册，03 表示收到请求，04 表示已返回名单或核对变更。请勿清除系统桌面数据。
 
 ## 本地构建
 
@@ -47,6 +53,6 @@ bash test.sh
 bash build.sh
 ```
 
-安装包生成在 `out/HyperVeil-0.1.6.apk`。首次构建在 `~/.android/hyperveil/` 生成本机签名，请妥善备份，不要上传。编译用的小米接口声明和 Xposed API 不打入 APK。
+安装包生成在 `out/HyperVeil-0.1.7.apk`。首次构建在 `~/.android/hyperveil/` 生成本机签名，请妥善备份，不要上传。编译用的小米接口声明和 Xposed API 不打入 APK。
 
 `test.sh` 只依赖 JDK，使用模拟服务检查读取、隐藏、重复操作、恢复、受保护应用和写入未生效的情况。

@@ -32,6 +32,6 @@ if [[ ! -e "$keys/local.p12" ]]; then
   openssl rand -hex 24 > "$keys/pass"
   keytool -genkeypair -keystore "$keys/local.p12" -alias hyperveil -keyalg RSA -keysize 3072 -validity 10000 -dname CN=HyperVeil -storepass:file "$keys/pass"
 fi
-apk=out/HyperVeil-0.1.6.apk
+apk=out/HyperVeil-0.1.7.apk
 apksigner sign --ks "$keys/local.p12" --ks-pass "file:$keys/pass" --out "$apk" "$work/aligned.apk"
 apksigner verify --verbose "$apk"
