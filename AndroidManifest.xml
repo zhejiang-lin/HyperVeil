@@ -1,10 +1,16 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.zhejianglin.hyperveil" android:versionCode="5" android:versionName="0.1.4">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.zhejianglin.hyperveil" android:versionCode="6" android:versionName="0.1.5">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
+    <!-- Include installed modules without launcher or settings activities. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <queries>
         <package android:name="com.miui.securitycenter"/>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS"/>
         </intent>
     </queries>
     <permission android:name="io.github.zhejianglin.hyperveil.CONTROL" android:protectionLevel="signature"/>

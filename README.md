@@ -1,10 +1,16 @@
 # HyperVeil
 
-在小米系统桌面隐藏、打开和恢复应用图标。v0.1.4 已在 Redmi Turbo 4 Pro（HyperOS 4、Android 17、LSPosed 2.2.3）上用专用测试应用验证隐藏、隐藏期间打开和恢复。
+在小米系统桌面隐藏、打开和恢复应用图标。隐藏功能已在 Redmi Turbo 4 Pro（HyperOS 4、Android 17、LSPosed 2.2.3）上用专用测试应用验证隐藏、隐藏期间打开和恢复。
+
+## 应用分类
+
+点击「全部」「普通应用」「LSP 模块」「系统应用」切换列表。数字会随搜索和「只看已隐藏」更新。模块按 APK 入口、模块声明或模块设置入口识别，不代表模块已启用。预装应用更新后仍属于系统应用，兼具模块身份时优先列入 LSP 模块。
+
+安装、更新、卸载应用或返回 HyperVeil 时自动重新分类。模块无需预先登记。应用使用 `QUERY_ALL_PACKAGES` 在本机识别无桌面入口的模块，检查主 APK 和拆分 APK 中的入口文件，列表不上传。无图标模块如果提供独立设置入口，可点「设置」。没有图标的普通后台组件和受保护的关键系统入口不列入可隐藏应用。
 
 ### 手机管家作用域
 
-v0.1.4 改由手机管家（部分系统称为「安全服务」，包名 `com.miui.securitycenter`）处理系统隐藏名单。升级后检查 LSPosed 的作用域。此版本不再向系统桌面加载原生诊断库。
+从 v0.1.4 起由手机管家（部分系统称为「安全服务」，包名 `com.miui.securitycenter`）处理系统隐藏名单。升级后检查 LSPosed 的作用域。此版本不再向系统桌面加载原生诊断库。
 
 ## 使用
 
@@ -21,7 +27,7 @@ v0.1.4 改由手机管家（部分系统称为「安全服务」，包名 `com.m
 
 小米私有接口随系统版本可能变化。接口与刷新通知的用法参考 [米客 Launcher.setupLauncher](https://github.com/MonwF/customiuizer/blob/421c16a0a6f2df759fb8078cfcb1dee456cbbe46/app/src/main/java/name/monwf/customiuizer/mods/Launcher.java#L1448-L1493)。
 
-在 LSPosed 模块日志里搜索 `HyperVeil 0.1.4`。00 表示模块入口，01 表示手机管家就绪，02 表示接收器注册，03 表示收到请求，04 表示已返回名单或核对变更。请勿清除系统桌面数据。
+在 LSPosed 模块日志里搜索 `HyperVeil 0.1.5`。00 表示模块入口，01 表示手机管家就绪，02 表示接收器注册，03 表示收到请求，04 表示已返回名单或核对变更。请勿清除系统桌面数据。
 
 ## 本地构建
 
@@ -33,6 +39,6 @@ bash test.sh
 bash build.sh
 ```
 
-安装包生成在 `out/HyperVeil-0.1.4.apk`。首次构建在 `~/.android/hyperveil/` 生成本机签名，请妥善备份，不要上传。编译用的小米接口声明和 Xposed API 不打入 APK。
+安装包生成在 `out/HyperVeil-0.1.5.apk`。首次构建在 `~/.android/hyperveil/` 生成本机签名，请妥善备份，不要上传。编译用的小米接口声明和 Xposed API 不打入 APK。
 
 `test.sh` 只依赖 JDK，使用模拟服务检查读取、隐藏、重复操作、恢复、受保护应用和写入未生效的情况。

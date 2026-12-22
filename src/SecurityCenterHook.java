@@ -15,7 +15,7 @@ public final class SecurityCenterHook extends XposedModule {
     private String process;
 
     private void trace(String message) {
-        log(Log.INFO, "HyperVeil", "HyperVeil 0.1.4 | " + message);
+        log(Log.INFO, "HyperVeil", "HyperVeil 0.1.5 | " + message);
     }
 
     @Override public void onModuleLoaded(ModuleLoadedParam param) {

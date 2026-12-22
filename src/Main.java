@@ -17,6 +17,23 @@ public final class Main extends Activity {
     private final Map<String,String> apps = new LinkedHashMap<>();
     private final List<String> rows = new ArrayList<>();
     private final Set<String> hidden = new HashSet<>();
+    private static final String SETTINGS = "de.robv.android.xposed.category.MODULE_SETTINGS";
+    private final Map<String,AppGroup> groups = new HashMap<>();
+    private final Map<String,ComponentName> settingsOnly = new HashMap<>();
+    private final Map<AppGroup,Button> tabs = new EnumMap<>(AppGroup.class);
+    private AppGroup selected = AppGroup.ALL;
+    private ListView list;
+    private volatile int scan;
+    private final Set<String> noIcon = new HashSet<>();
+    private Map<String,Long> versions = Collections.emptyMap();
+    private Map<String,AppGroup> cached = Collections.emptyMap();
+    private final Runnable reload = this::load;
+    private final BroadcastReceiver changes = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            handler.removeCallbacks(reload);
+            handler.postDelayed(reload, 350);
+        }
+    };
     private final AppAdapter adapter = new AppAdapter();
     private TextView status;
     private EditText search;
@@ -72,7 +89,7 @@ public final class Main extends Activity {
         TextView title = label("HyperVeil", 29, INK);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, fill());
-        header.addView(button("刷新", v -> { if (!busy) { load(); request(null, false); } }));
+        header.addView(button("刷新", v -> { if (!busy) { cached = Collections.emptyMap(); load(); request(null, false); } }));
         root.addView(header);
         status = label("正在连接手机管家…", 14, MUTED);
         status.setPadding(0,dp(6),0,dp(14));
@@ -93,7 +110,25 @@ public final class Main extends Activity {
         filter = button("只看已隐藏", v -> { onlyHidden = !onlyHidden; render(); });
         tools.addView(filter);
         root.addView(tools);
-        ListView list = new ListView(this);
+        LinearLayout categories = line();
+        categories.setPadding(0,dp(10),0,dp(6));
+        for (AppGroup group : AppGroup.values()) {
+            Button tab = button(group.title, v -> {
+                selected = group;
+                render();
+                list.setSelection(0);
+            });
+            tab.setPadding(0,0,0,0);
+            tab.setAllCaps(false);
+            tab.setTextSize(13);
+            tab.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,-2,1);
+            params.setMargins(dp(2),0,dp(2),0);
+            categories.addView(tab, params);
+            tabs.put(group, tab);
+        }
+        root.addView(categories);
+        list = new ListView(this);
         list.setDivider(null);
         list.setAdapter(adapter);
         root.addView(list, new LinearLayout.LayoutParams(-1,0,1));
@@ -107,28 +142,128 @@ public final class Main extends Activity {
             public void onTextChanged(CharSequence s,int a,int b,int c) {}
             public void afterTextChanged(Editable s) { render(); }
         });
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        filter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        filter.addDataScheme("package");
+        registerReceiver(changes, filter, Context.RECEIVER_NOT_EXPORTED);
         load();
+    }
+
+    @Override protected void onStop() {
+        unregisterReceiver(changes);
+        handler.removeCallbacks(reload);
+        ++scan;
+        super.onStop();
+    }
+
+    // HyperOS ships removable preloads here, without FLAG_SYSTEM after installation.
+    private static Set<String> preloads;
+    private static synchronized Set<String> preloadNames(PackageManager pm) {
+        if (preloads != null) return preloads;
+        Set<String> names = new HashSet<>();
+        java.io.File[] dirs = new java.io.File("/product/data-app").listFiles();
+        if (dirs != null) for (java.io.File dir : dirs) {
+            java.io.File[] apks = dir.listFiles((d, name) -> name.endsWith(".apk"));
+            if (apks == null) continue;
+            for (java.io.File apk : apks) {
+                try {
+                    PackageInfo info = pm.getPackageArchiveInfo(apk.getPath(), 0);
+                    if (info != null) names.add(info.packageName);
+                } catch (RuntimeException ignored) {
+                    // A vendor archive may be inaccessible to third-party apps.
+                }
+            }
+        }
+        return preloads = Collections.unmodifiableSet(names);
     }
 
     private void load() {
         PackageManager pm = getPackageManager();
         Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        int generation = ++scan;
+        Map<String,Long> last = versions;
+        Map<String,AppGroup> prior = cached;
         new Thread(() -> {
+            Set<String> factory = preloadNames(pm);
             Map<String,String> found = new HashMap<>();
-            for (ResolveInfo r : pm.queryIntentActivities(query, 0)) {
+            Map<String,AppGroup> kinds = new HashMap<>();
+            Map<String,Long> updates = new HashMap<>();
+            Map<String,ComponentName> extra = new HashMap<>();
+            Set<String> headless = new HashSet<>();
+            Intent settings = new Intent(Intent.ACTION_MAIN).addCategory(SETTINGS);
+            for (ResolveInfo r : pm.queryIntentActivities(settings, 0)) {
+                ActivityInfo info = r.activityInfo;
+                if (Protocol.allowed(info.packageName) && info.exported)
+                    extra.put(info.packageName, new ComponentName(info.packageName, info.name));
+            }
+            Map<String,ApplicationInfo> visible = new HashMap<>();
+            for (ResolveInfo r : pm.queryIntentActivities(query, PackageManager.GET_META_DATA)) {
                 String pkg = r.activityInfo.packageName;
-                if (Protocol.allowed(pkg)) found.put(pkg, r.loadLabel(pm).toString());
+                if (!Protocol.allowed(pkg)) continue;
+                found.putIfAbsent(pkg, r.loadLabel(pm).toString());
+                visible.put(pkg, r.activityInfo.applicationInfo);
+            }
+            for (PackageInfo info : pm.getInstalledPackages(PackageManager.GET_META_DATA)) {
+                if (generation != scan) return;
+                String pkg = info.packageName;
+                ApplicationInfo app = info.applicationInfo;
+                if (app == null || !Protocol.allowed(pkg)) continue;
+                AppGroup kind = Objects.equals(last.get(pkg), info.lastUpdateTime) ? prior.get(pkg) : null;
+                if (kind == null) kind = category(app, factory.contains(pkg));
+                if (extra.containsKey(pkg)) kind = AppGroup.MODULE;
+                kinds.put(pkg, kind);
+                updates.put(pkg, info.lastUpdateTime);
+                if (found.containsKey(pkg)) extra.remove(pkg);
+                else if (kind == AppGroup.MODULE) {
+                    headless.add(pkg);
+                    found.put(pkg, app.loadLabel(pm).toString());
+                }
+            }
+            // Some ROMs expose fewer packages in the inventory than in launcher queries.
+            for (String pkg : visible.keySet()) {
+                if (!kinds.containsKey(pkg)) {
+                    boolean module = extra.remove(pkg) != null;
+                    kinds.put(pkg, module ? AppGroup.MODULE : category(visible.get(pkg), factory.contains(pkg)));
+                }
             }
             List<String> sorted = new ArrayList<>(found.keySet());
             java.text.Collator order = java.text.Collator.getInstance(Locale.CHINA);
             sorted.sort((a,b) -> order.compare(found.get(a), found.get(b)));
             runOnUiThread(() -> {
-                if (isDestroyed()) return;
+                if (isDestroyed() || generation != scan) return;
+                versions = updates;
+                cached = kinds;
+                noIcon.clear();
+                noIcon.addAll(headless);
+                groups.clear();
+                groups.putAll(kinds);
+                settingsOnly.clear();
+                settingsOnly.putAll(extra);
                 apps.clear();
                 for (String pkg : sorted) apps.put(pkg, found.get(pkg));
                 render();
             });
         }).start();
+    }
+
+    private static AppGroup category(ApplicationInfo app, boolean preinstalled) {
+        boolean system = preinstalled || (app.flags & (ApplicationInfo.FLAG_SYSTEM |
+                ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+        boolean module = (app.metaData != null && app.metaData.getBoolean("xposedmodule"))
+                || AppGroup.hasEntry(app.publicSourceDir);
+        if (!module && app.splitPublicSourceDirs != null) {
+            for (String path : app.splitPublicSourceDirs) {
+                if (AppGroup.hasEntry(path)) { module = true; break; }
+            }
+        }
+        return AppGroup.classify(module, system);
     }
 
     @Override protected void onResume() {
@@ -140,7 +275,7 @@ public final class Main extends Activity {
         if (busy || (pkg != null && !connected)) return;
         busy = true;
         int id = ++sequence;
-        status.setText(pkg == null ? "v0.1.4 · 正在读取系统名单…" : "正在更新并核对系统名单…");
+        status.setText(pkg == null ? "v0.1.5 · 正在读取系统名单…" : "正在更新并核对系统名单…");
         render();
         Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.CENTER)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY);
@@ -202,21 +337,38 @@ public final class Main extends Activity {
 
     private void render() {
         filter.setEnabled(connected && !busy);
-        filter.setText(onlyHidden ? "查看全部" : "只看已隐藏");
+        filter.setText(onlyHidden ? "取消筛选" : "只看已隐藏");
         String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         rows.clear();
         Set<String> all = new LinkedHashSet<>(hidden);
         all.addAll(apps.keySet());
+        int[] counts = new int[AppGroup.values().length];
         for (String p : all) {
-            if (onlyHidden && !hidden.contains(p)) continue;
-            if ((apps.getOrDefault(p,"") + " " + p).toLowerCase(Locale.ROOT).contains(q)) rows.add(p);
+            AppGroup kind = groups.get(p);
+            if (!AppGroup.ALL.matches(kind, apps.getOrDefault(p,""), p, q, onlyHidden, hidden.contains(p))) continue;
+            counts[AppGroup.ALL.ordinal()]++;
+            if (kind != null) counts[kind.ordinal()]++;
+            if (selected == AppGroup.ALL || selected == kind) rows.add(p);
+        }
+        for (AppGroup group : AppGroup.values()) {
+            Button tab = tabs.get(group);
+            boolean active = selected == group;
+            tab.setText(group.title + "\n" + counts[group.ordinal()]);
+            tab.setSelected(active);
+            tab.setTextColor(active ? 0xffffffff : INK);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(active ? GREEN : 0xffe4efec);
+            bg.setCornerRadius(dp(12));
+            tab.setBackground(bg);
         }
         adapter.notifyDataSetChanged();
     }
 
     private void open(String pkg) {
         try {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            ComponentName settings = settingsOnly.get(pkg);
+            Intent i = settings == null ? getPackageManager().getLaunchIntentForPackage(pkg) :
+                    new Intent(Intent.ACTION_MAIN).addCategory(SETTINGS).setComponent(settings);
             if (i == null) throw new ActivityNotFoundException();
             startActivity(i);
         } catch (RuntimeException e) {
@@ -249,7 +401,9 @@ public final class Main extends Activity {
                 info.addView(text);
             }
             row.addView(info, fill());
-            row.addView(button("打开", v -> open(pkg)));
+            boolean noEntry = noIcon.contains(pkg);
+            if (!noEntry || settingsOnly.containsKey(pkg))
+                row.addView(button(noEntry ? "设置" : "打开", v -> open(pkg)));
             Button change = button(hide ? "隐藏" : "恢复", v ->
                 new AlertDialog.Builder(Main.this)
                     .setTitle((hide ? "隐藏" : "恢复") + "「" + name + "」的图标？")
@@ -257,7 +411,9 @@ public final class Main extends Activity {
                             "\n恢复后，系统桌面将重新显示此应用。"))
                     .setNegativeButton("取消", null)
                     .setPositiveButton("确定", (d,w) -> request(pkg,hide)).show());
-            change.setEnabled(connected && !busy);
+            boolean noIcon = hide && noEntry;
+            if (noIcon) change.setText("无图标");
+            change.setEnabled(!noIcon && connected && !busy);
             change.setAlpha(change.isEnabled() ? 1f : .35f);
             row.addView(change);
             return row;
