@@ -145,15 +145,40 @@ public final class Main extends Activity {
         Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.HOME)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY);
         if (pkg != null) i.putExtra("pkg", pkg).putExtra("hide", hide);
-        handler.postDelayed(() -> finishRequest(id, null, "连接超时，请刷新核对系统名单"), 6000);
-        try {
-            sendOrderedBroadcast(i, null, new BroadcastReceiver() {
-                @Override public void onReceive(Context context, Intent result) {
-                    Bundle data = getResultExtras(false);
-                    finishRequest(id, getResultCode() == 1 && data != null ?
-                            data.getStringArrayList("names") : null, getResultData());
+        if (checkSelfPermission(Protocol.PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            finishRequest(id, null, "本机签名权限检查失败，请核对安装版本");
+            return;
+        }
+        class Reply extends ResultReceiver {
+            boolean received;
+            Reply() { super(handler); }
+            @Override protected void onReceiveResult(int code, Bundle data) {
+                if (isDestroyed() || id != sequence || !busy) return;
+                if (code == 0) {
+                    received = true;
+                    status.setText("桌面已收到请求，等待系统返回…");
+                } else if (code == 1 && data != null) {
+                    finishRequest(id, data.getStringArrayList("names"), "桌面返回的名单无效");
+                } else {
+                    finishRequest(id, null, data == null ? "桌面返回异常" : data.getString("error"));
                 }
-            }, handler, 0, null, null);
+            }
+        }
+        Reply reply = new Reply();
+        // The launcher can load the framework ResultReceiver, not our local Reply subclass.
+        Parcel parcel = Parcel.obtain();
+        try {
+            reply.writeToParcel(parcel, 0);
+            parcel.setDataPosition(0);
+            i.putExtra("reply", ResultReceiver.CREATOR.createFromParcel(parcel));
+        } finally {
+            parcel.recycle();
+        }
+        handler.postDelayed(() -> finishRequest(id, null, reply.received ?
+                "桌面已收到请求，系统结果超时。请刷新核对。" :
+                "未收到桌面回执。请在 LSPosed 日志中查找 HyperVeil 0.1.1。"), 6000);
+        try {
+            sendBroadcast(i);
         } catch (RuntimeException e) {
             finishRequest(id, null, "连接失败 · " + e.getClass().getSimpleName());
         }

@@ -9,3 +9,4 @@ out/
 *.keystore
 local.properties
 .idea/
+.codex-attachments/
