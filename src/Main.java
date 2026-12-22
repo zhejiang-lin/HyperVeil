@@ -18,7 +18,7 @@ public final class Main extends Activity {
     private final List<String> rows = new ArrayList<>();
     private final Set<String> hidden = new HashSet<>();
     private final AppAdapter adapter = new AppAdapter();
-    private TextView status;
+    private TextView status, nativeStatus;
     private EditText search;
     private Button filter;
     private boolean onlyHidden, connected, busy;
@@ -76,6 +76,8 @@ public final class Main extends Activity {
         root.addView(header);
         status = label("正在连接系统桌面…", 14, MUTED);
         status.setPadding(0,dp(6),0,dp(14));
+        nativeStatus = label("v0.1.3 · 检查桌面原生入口…", 14, GREEN);
+        root.addView(nativeStatus);
         root.addView(status);
         LinearLayout tools = line();
         search = new EditText(this);
@@ -140,7 +142,16 @@ public final class Main extends Activity {
         if (busy || (pkg != null && !connected)) return;
         busy = true;
         int id = ++sequence;
-        status.setText(pkg == null ? "v0.1.2 · 正在读取系统名单…" : "正在更新并核对系统名单…");
+        if (pkg == null) {
+            nativeStatus.setText("v0.1.3 · 检查桌面原生入口…");
+            new Thread(() -> {
+                String result = NativeStatus.read(getPackageManager());
+                handler.post(() -> {
+                    if (!isDestroyed() && id == sequence) nativeStatus.setText("v0.1.3 · " + result);
+                });
+            }, "HyperVeilStatus").start();
+        }
+        status.setText(pkg == null ? "v0.1.3 · 正在读取系统名单…" : "正在更新并核对系统名单…");
         render();
         Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.HOME)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY);
@@ -176,7 +187,7 @@ public final class Main extends Activity {
         }
         handler.postDelayed(() -> finishRequest(id, null, reply.received ?
                 "桌面已收到请求，系统结果超时。请刷新核对。" :
-                "未收到桌面回执。请在 LSPosed 日志中查找 HyperVeil 0.1.2。"), 6000);
+                "隐藏名单未连接，隐藏和恢复暂不可用。"), 6000);
         try {
             sendBroadcast(i);
         } catch (RuntimeException e) {

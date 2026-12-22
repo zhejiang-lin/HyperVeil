@@ -15,7 +15,7 @@ public final class HomeHook extends XposedModule {
     private String process;
 
     private void trace(String message) {
-        log(Log.INFO, "HyperVeil", "HyperVeil 0.1.2 | " + message);
+        log(Log.INFO, "HyperVeil", "HyperVeil 0.1.3 | " + message);
     }
 
     @Override public void onModuleLoaded(ModuleLoadedParam param) {
