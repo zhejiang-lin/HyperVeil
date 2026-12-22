@@ -10,12 +10,12 @@ import io.github.libxposed.api.XposedModule;
 import java.util.ArrayList;
 import miui.security.SecurityManager;
 
-public final class HomeHook extends XposedModule {
+public final class SecurityCenterHook extends XposedModule {
     private boolean ready;
     private String process;
 
     private void trace(String message) {
-        log(Log.INFO, "HyperVeil", "HyperVeil 0.1.3 | " + message);
+        log(Log.INFO, "HyperVeil", "HyperVeil 0.1.4 | " + message);
     }
 
     @Override public void onModuleLoaded(ModuleLoadedParam param) {
@@ -24,21 +24,11 @@ public final class HomeHook extends XposedModule {
     }
 
     @Override public void onPackageReady(PackageReadyParam param) {
-        if (!Protocol.HOME.equals(param.getPackageName())) return;
-        trace("01 桌面包已就绪 · " + process);
-        if (!Protocol.HOME.equals(process) || android.os.Process.myUid() >= 100000) {
+        if (!Protocol.CENTER.equals(param.getPackageName())) return;
+        trace("01 手机管家已就绪 · " + process);
+        if (!Protocol.CENTER.equals(process) || android.os.Process.myUid() >= 100000) {
             trace("跳过辅助进程或非主用户");
             return;
-        }
-        try {
-            Class<?> launcher = param.getClassLoader().loadClass("com.miui.home.launcher.Launcher");
-            hook(launcher.getDeclaredMethod("registerBroadcastReceivers")).intercept(chain -> {
-                Object result = chain.proceed();
-                register((Context) chain.getThisObject(), "Launcher");
-                return result;
-            });
-        } catch (Throwable e) {
-            trace("桌面注册方法不可用 · " + e.getClass().getSimpleName());
         }
         try {
             hook(Instrumentation.class.getDeclaredMethod("callApplicationOnCreate", Application.class))
@@ -56,7 +46,7 @@ public final class HomeHook extends XposedModule {
         if (ready || context == null) return;
         try {
             Context app = context.getApplicationContext();
-            if (app == null || !Protocol.HOME.equals(app.getPackageName())) return;
+            if (app == null || !Protocol.CENTER.equals(app.getPackageName())) return;
             app.registerReceiver(new Bridge(), new IntentFilter(Protocol.ACTION),
                     Protocol.PERMISSION, null, Context.RECEIVER_EXPORTED);
             ready = true;

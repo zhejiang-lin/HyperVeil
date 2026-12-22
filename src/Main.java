@@ -18,7 +18,7 @@ public final class Main extends Activity {
     private final List<String> rows = new ArrayList<>();
     private final Set<String> hidden = new HashSet<>();
     private final AppAdapter adapter = new AppAdapter();
-    private TextView status, nativeStatus;
+    private TextView status;
     private EditText search;
     private Button filter;
     private boolean onlyHidden, connected, busy;
@@ -74,10 +74,8 @@ public final class Main extends Activity {
         header.addView(title, fill());
         header.addView(button("刷新", v -> { if (!busy) { load(); request(null, false); } }));
         root.addView(header);
-        status = label("正在连接系统桌面…", 14, MUTED);
+        status = label("正在连接手机管家…", 14, MUTED);
         status.setPadding(0,dp(6),0,dp(14));
-        nativeStatus = label("v0.1.3 · 检查桌面原生入口…", 14, GREEN);
-        root.addView(nativeStatus);
         root.addView(status);
         LinearLayout tools = line();
         search = new EditText(this);
@@ -142,18 +140,9 @@ public final class Main extends Activity {
         if (busy || (pkg != null && !connected)) return;
         busy = true;
         int id = ++sequence;
-        if (pkg == null) {
-            nativeStatus.setText("v0.1.3 · 检查桌面原生入口…");
-            new Thread(() -> {
-                String result = NativeStatus.read(getPackageManager());
-                handler.post(() -> {
-                    if (!isDestroyed() && id == sequence) nativeStatus.setText("v0.1.3 · " + result);
-                });
-            }, "HyperVeilStatus").start();
-        }
-        status.setText(pkg == null ? "v0.1.3 · 正在读取系统名单…" : "正在更新并核对系统名单…");
+        status.setText(pkg == null ? "v0.1.4 · 正在读取系统名单…" : "正在更新并核对系统名单…");
         render();
-        Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.HOME)
+        Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.CENTER)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY);
         if (pkg != null) i.putExtra("pkg", pkg).putExtra("hide", hide);
         if (checkSelfPermission(Protocol.PERMISSION) != PackageManager.PERMISSION_GRANTED) {
@@ -167,16 +156,16 @@ public final class Main extends Activity {
                 if (isDestroyed() || id != sequence || !busy) return;
                 if (code == 0) {
                     received = true;
-                    status.setText("桌面已收到请求，等待系统返回…");
+                    status.setText("手机管家已收到请求，等待系统返回…");
                 } else if (code == 1 && data != null) {
-                    finishRequest(id, data.getStringArrayList("names"), "桌面返回的名单无效");
+                    finishRequest(id, data.getStringArrayList("names"), "手机管家返回的名单无效");
                 } else {
-                    finishRequest(id, null, data == null ? "桌面返回异常" : data.getString("error"));
+                    finishRequest(id, null, data == null ? "手机管家返回异常" : data.getString("error"));
                 }
             }
         }
         Reply reply = new Reply();
-        // The launcher can load the framework ResultReceiver, not our local Reply subclass.
+        // The receiver can load the framework ResultReceiver, not our local Reply subclass.
         Parcel parcel = Parcel.obtain();
         try {
             reply.writeToParcel(parcel, 0);
@@ -186,8 +175,8 @@ public final class Main extends Activity {
             parcel.recycle();
         }
         handler.postDelayed(() -> finishRequest(id, null, reply.received ?
-                "桌面已收到请求，系统结果超时。请刷新核对。" :
-                "隐藏名单未连接，隐藏和恢复暂不可用。"), 6000);
+                "手机管家已收到请求，系统结果超时。请刷新核对。" :
+                "未收到手机管家回执。请检查 LSPosed 中的手机管家作用域，打开手机管家后再刷新。"), 6000);
         try {
             sendBroadcast(i);
         } catch (RuntimeException e) {
@@ -202,11 +191,11 @@ public final class Main extends Activity {
         hidden.clear();
         if (connected) {
             for (String pkg : names) if (Protocol.allowed(pkg)) hidden.add(pkg);
-            status.setText("系统桌面已连接  ·  隐藏图标不会锁定应用");
+            status.setText("手机管家已连接  ·  隐藏图标不会锁定应用");
         } else {
             onlyHidden = false;
             status.setText(error != null ? error :
-                    "桌面未响应。请在 LSPosed 启用 HyperVeil，勾选「系统桌面」，重启桌面后点刷新。");
+                    "手机管家未响应，请检查模块作用域。");
         }
         render();
     }

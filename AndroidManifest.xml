@@ -1,7 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.zhejianglin.hyperveil" android:versionCode="4" android:versionName="0.1.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.zhejianglin.hyperveil" android:versionCode="5" android:versionName="0.1.4">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35"/>
     <queries>
-        <package android:name="com.miui.home"/>
+        <package android:name="com.miui.securitycenter"/>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
