@@ -133,14 +133,14 @@ public final class Main extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (!busy) request(null, false);
+        if (!busy && (sequence == 0 || connected)) request(null, false);
     }
 
     private void request(String pkg, boolean hide) {
         if (busy || (pkg != null && !connected)) return;
         busy = true;
         int id = ++sequence;
-        status.setText(pkg == null ? "正在读取系统名单…" : "正在更新并核对系统名单…");
+        status.setText(pkg == null ? "v0.1.2 · 正在读取系统名单…" : "正在更新并核对系统名单…");
         render();
         Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.HOME)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY);
@@ -176,7 +176,7 @@ public final class Main extends Activity {
         }
         handler.postDelayed(() -> finishRequest(id, null, reply.received ?
                 "桌面已收到请求，系统结果超时。请刷新核对。" :
-                "未收到桌面回执。请在 LSPosed 日志中查找 HyperVeil 0.1.1。"), 6000);
+                "未收到桌面回执。请在 LSPosed 日志中查找 HyperVeil 0.1.2。"), 6000);
         try {
             sendBroadcast(i);
         } catch (RuntimeException e) {
