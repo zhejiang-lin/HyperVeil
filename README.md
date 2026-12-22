@@ -6,6 +6,16 @@ HyperVeil 是一款适用于小米和 Redmi 手机的 LSPosed 模块。它可以
 
 > **隐藏图标不会给应用加锁。** 应用仍可能出现在系统设置、通知和最近任务中。如果需要限制他人打开应用，请另外设置应用锁。
 
+## 界面预览
+
+<p align="center">
+  <a href="docs/preview/apps.png"><img src="docs/preview/apps.png" width="32%" alt="隐藏与恢复桌面图标"></a>
+  <a href="docs/preview/modules.png"><img src="docs/preview/modules.png" width="32%" alt="查看 LSPosed 模块的启用状态"></a>
+  <a href="docs/preview/about.png"><img src="docs/preview/about.png" width="32%" alt="检查版本更新并查看更新日志"></a>
+</p>
+
+点击图片可查看大图。图中的应用列表和模块状态均为演示数据。
+
 ## 安装前确认
 
 - 手机运行 Android 13 或更高版本，使用小米系统桌面和小米手机管家。目前仅支持手机主用户。
