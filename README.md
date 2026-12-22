@@ -1,5 +1,9 @@
 # HyperVeil
 
+[![累计下载次数](https://img.shields.io/github/downloads/zhejiang-lin/HyperVeil/total?label=Downloads&color=green)](https://github.com/zhejiang-lin/HyperVeil/releases)
+[![最新正式版](https://img.shields.io/github/v/release/zhejiang-lin/HyperVeil?label=Release)](https://github.com/zhejiang-lin/HyperVeil/releases/latest)
+[![GitHub 星标数](https://img.shields.io/github/stars/zhejiang-lin/HyperVeil?style=flat&label=Stars&color=e6a700)](https://github.com/zhejiang-lin/HyperVeil)
+
 HyperVeil 是一款适用于小米和 Redmi 手机的 LSPosed 模块。它可以隐藏桌面上的应用图标。隐藏后，应用仍保留在手机中，你可以在 HyperVeil 里打开应用，或随时将图标恢复到桌面。
 
 [下载最新正式版](https://github.com/zhejiang-lin/HyperVeil/releases/latest) · [查看历史版本](https://github.com/zhejiang-lin/HyperVeil/releases) · [关注作者](https://github.com/zhejiang-lin)
