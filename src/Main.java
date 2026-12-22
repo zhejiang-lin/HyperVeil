@@ -27,7 +27,10 @@ public final class Main extends Activity {
     private final Set<String> noIcon = new HashSet<>();
     private Map<String,Long> versions = Collections.emptyMap();
     private Map<String,AppGroup> cached = Collections.emptyMap();
-    private final Runnable reload = this::load;
+    private final Runnable reload = () -> {
+        load();
+        updateStates();
+    };
     private final BroadcastReceiver changes = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             handler.removeCallbacks(reload);
@@ -40,6 +43,55 @@ public final class Main extends Activity {
     private Button filter;
     private boolean onlyHidden, connected, busy;
     private int sequence;
+    private LinearLayout moduleBar;
+    private Button stateButton;
+    private TextView summary, systemWarning;
+    private Set<String> protectedApps = Collections.emptySet();
+    private Map<String,Boolean> states = Collections.emptyMap();
+    private boolean reading, readFailed;
+    private SharedPreferences prefs;
+
+    private void updateStates() {
+        if (reading || !prefs.getBoolean("moduleStatus", false)) return;
+        reading = true;
+        readFailed = false;
+        render();
+        String apk = getApplicationInfo().sourceDir;
+        new Thread(() -> {
+            Map<String,Boolean> result = null;
+            try {
+                result = ModuleState.read(apk);
+            } catch (Exception ignored) {
+                // An unreadable database is not evidence that a module is disabled.
+            }
+            Map<String,Boolean> loaded = result;
+            handler.post(() -> {
+                if (isDestroyed()) return;
+                reading = false;
+                readFailed = loaded == null;
+                states = loaded != null && prefs.getBoolean("moduleStatus", false)
+                        ? loaded : Collections.emptyMap();
+                render();
+            });
+        }, "ModuleStatus").start();
+    }
+
+    private void toggleStatus() {
+        if (prefs.getBoolean("moduleStatus", false)) {
+            prefs.edit().putBoolean("moduleStatus", false).apply();
+            states = Collections.emptyMap();
+            readFailed = false;
+            render();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("读取 LSPosed 启用状态？")
+                .setMessage("需要在 KernelSU 中授权 HyperVeil。仅在本机读取模块包名和启用开关，不修改配置。关闭读取后可在 KernelSU 撤销授权。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("开启读取", (d,w) -> {
+                    prefs.edit().putBoolean("moduleStatus", true).apply();
+                    updateStates();
+                }).show();
+    }
 
     private int dp(int x) { return Math.round(x * getResources().getDisplayMetrics().density); }
     private LinearLayout line() {
@@ -89,7 +141,7 @@ public final class Main extends Activity {
         TextView title = label("HyperVeil", 29, INK);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, fill());
-        header.addView(button("刷新", v -> { if (!busy) { cached = Collections.emptyMap(); load(); request(null, false); } }));
+        header.addView(button("刷新", v -> { if (!busy) { cached = Collections.emptyMap(); load(); updateStates(); request(null, false); } }));
         root.addView(header);
         status = label("正在连接手机管家…", 14, MUTED);
         status.setPadding(0,dp(6),0,dp(14));
@@ -128,6 +180,22 @@ public final class Main extends Activity {
             tabs.put(group, tab);
         }
         root.addView(categories);
+        prefs = getSharedPreferences("display", MODE_PRIVATE);
+        moduleBar = line();
+        summary = label("", 13, MUTED);
+        moduleBar.addView(summary, fill());
+        stateButton = button("读取状态", v -> toggleStatus());
+        moduleBar.addView(stateButton);
+        root.addView(moduleBar);
+        moduleBar.setVisibility(View.GONE);
+        systemWarning = label("系统应用已保护 · 卸载可能导致系统功能异常，已禁用卸载。", 13, 0xff815619);
+        systemWarning.setPadding(dp(10),dp(10),dp(10),dp(10));
+        GradientDrawable notice = new GradientDrawable();
+        notice.setColor(0xfffff2d9);
+        notice.setCornerRadius(dp(12));
+        systemWarning.setBackground(notice);
+        systemWarning.setVisibility(View.GONE);
+        root.addView(systemWarning);
         list = new ListView(this);
         list.setDivider(null);
         list.setAdapter(adapter);
@@ -192,6 +260,7 @@ public final class Main extends Activity {
         Map<String,AppGroup> prior = cached;
         new Thread(() -> {
             Set<String> factory = preloadNames(pm);
+            Set<String> protectedSet = new HashSet<>(factory);
             Map<String,String> found = new HashMap<>();
             Map<String,AppGroup> kinds = new HashMap<>();
             Map<String,Long> updates = new HashMap<>();
@@ -209,12 +278,14 @@ public final class Main extends Activity {
                 if (!Protocol.allowed(pkg)) continue;
                 found.putIfAbsent(pkg, r.loadLabel(pm).toString());
                 visible.put(pkg, r.activityInfo.applicationInfo);
+                if (isSystem(r.activityInfo.applicationInfo)) protectedSet.add(pkg);
             }
             for (PackageInfo info : pm.getInstalledPackages(PackageManager.GET_META_DATA)) {
                 if (generation != scan) return;
                 String pkg = info.packageName;
                 ApplicationInfo app = info.applicationInfo;
                 if (app == null || !Protocol.allowed(pkg)) continue;
+                if (isSystem(app)) protectedSet.add(pkg);
                 AppGroup kind = Objects.equals(last.get(pkg), info.lastUpdateTime) ? prior.get(pkg) : null;
                 if (kind == null) kind = category(app, factory.contains(pkg));
                 if (extra.containsKey(pkg)) kind = AppGroup.MODULE;
@@ -238,6 +309,7 @@ public final class Main extends Activity {
             sorted.sort((a,b) -> order.compare(found.get(a), found.get(b)));
             runOnUiThread(() -> {
                 if (isDestroyed() || generation != scan) return;
+                protectedApps = protectedSet;
                 versions = updates;
                 cached = kinds;
                 noIcon.clear();
@@ -253,9 +325,12 @@ public final class Main extends Activity {
         }).start();
     }
 
+    private static boolean isSystem(ApplicationInfo app) {
+        return (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+    }
+
     private static AppGroup category(ApplicationInfo app, boolean preinstalled) {
-        boolean system = preinstalled || (app.flags & (ApplicationInfo.FLAG_SYSTEM |
-                ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+        boolean system = preinstalled || isSystem(app);
         boolean module = (app.metaData != null && app.metaData.getBoolean("xposedmodule"))
                 || AppGroup.hasEntry(app.publicSourceDir);
         if (!module && app.splitPublicSourceDirs != null) {
@@ -268,6 +343,7 @@ public final class Main extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        updateStates();
         if (!busy && (sequence == 0 || connected)) request(null, false);
     }
 
@@ -275,7 +351,7 @@ public final class Main extends Activity {
         if (busy || (pkg != null && !connected)) return;
         busy = true;
         int id = ++sequence;
-        status.setText(pkg == null ? "v0.1.5 · 正在读取系统名单…" : "正在更新并核对系统名单…");
+        status.setText(pkg == null ? "v0.1.6 · 正在读取系统名单…" : "正在更新并核对系统名单…");
         render();
         Intent i = new Intent(Protocol.ACTION).setPackage(Protocol.CENTER)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY);
@@ -361,6 +437,20 @@ public final class Main extends Activity {
             bg.setCornerRadius(dp(12));
             tab.setBackground(bg);
         }
+        systemWarning.setVisibility(selected == AppGroup.SYSTEM ? View.VISIBLE : View.GONE);
+        moduleBar.setVisibility(selected == AppGroup.MODULE ? View.VISIBLE : View.GONE);
+        if (selected == AppGroup.MODULE) {
+            boolean enabled = prefs.getBoolean("moduleStatus", false);
+            stateButton.setText(enabled ? "关闭读取" : "读取状态");
+            int on = 0, off = 0;
+            for (String pkg : rows) {
+                Boolean state = states.get(pkg);
+                if (state != null) { if (state) on++; else off++; }
+            }
+            summary.setText(!enabled ? "启用状态需 Root 读取" : reading ? "正在读取模块开关…" :
+                    readFailed ? "读取失败，请检查 Root 授权后刷新" :
+                    "已启用 " + on + " · 未启用 " + off + " · 未知 " + (rows.size()-on-off));
+        }
         adapter.notifyDataSetChanged();
     }
 
@@ -373,6 +463,23 @@ public final class Main extends Activity {
             startActivity(i);
         } catch (RuntimeException e) {
             Toast.makeText(this, "无法打开，请检查应用是否可用", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void uninstall(String pkg) {
+        if (!Protocol.allowed(pkg) || !groups.containsKey(pkg) || protectedApps.contains(pkg)) return;
+        android.net.Uri uri = android.net.Uri.fromParts("package", pkg, null);
+        try {
+            ApplicationInfo app = getPackageManager().getApplicationInfo(pkg, 0);
+            if (isSystem(app) || preloadNames(getPackageManager()).contains(pkg)) return;
+            Intent details = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri);
+            Intent remove = new Intent(Intent.ACTION_DELETE, uri);
+            if (remove.resolveActivity(getPackageManager()) == null) startActivity(details);
+            else startActivity(remove);
+        } catch (PackageManager.NameNotFoundException e) {
+            load();
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "无法打开系统卸载页，请在应用管理中查看", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -400,6 +507,15 @@ public final class Main extends Activity {
                 text.setEllipsize(TextUtils.TruncateAt.END);
                 info.addView(text);
             }
+            if (groups.get(pkg) == AppGroup.MODULE) {
+                Boolean enabled = states.get(pkg);
+                String text = enabled == null ? "状态未知" : enabled ? "已启用" : "未启用";
+                TextView badge = label(text, 12, Boolean.TRUE.equals(enabled) ? GREEN : MUTED);
+                badge.setTypeface(Typeface.DEFAULT_BOLD);
+                info.addView(badge);
+            }
+            boolean locked = protectedApps.contains(pkg) || !groups.containsKey(pkg);
+            if (protectedApps.contains(pkg)) info.addView(label("系统应用 · 已保护", 12, MUTED));
             row.addView(info, fill());
             boolean noEntry = noIcon.contains(pkg);
             if (!noEntry || settingsOnly.containsKey(pkg))
@@ -416,6 +532,15 @@ public final class Main extends Activity {
             change.setEnabled(!noIcon && connected && !busy);
             change.setAlpha(change.isEnabled() ? 1f : .35f);
             row.addView(change);
+            Button remove = button("卸载", v -> uninstall(pkg));
+            remove.setEnabled(!locked);
+            remove.setTextColor(locked ? 0xffa4b1b0 : 0xffa63834);
+            remove.setContentDescription((locked ? "已保护，禁止卸载 " : "卸载 ") + name);
+            for (int i = 2; i < row.getChildCount(); i++) {
+                row.getChildAt(i).setPadding(dp(8),0,dp(8),0);
+            }
+            remove.setPadding(dp(8),0,dp(8),0);
+            row.addView(remove);
             return row;
         }
     }
